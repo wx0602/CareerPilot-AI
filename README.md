@@ -24,6 +24,26 @@ CareerPilot AI 是一个面向求职准备与职业能力训练的全栈应用�
 
 ### 学习计划
 
+功能入口与应用左侧导航保持一致：
+
+### 场景选择
+
+- 集中提供企业笔试、文本面试、群体面试、压力面试、路演答辩和职业规划六类场景入口
+- 企业笔试可继续选择目标企业与应聘岗位，并根据岗位使用对应题型配比生成专项套题
+- 文本面试可结合简历或 JD 展开多轮问答、回答评价和针对性追问
+- 群体面试模拟无领导小组讨论；压力面试根据回答动态追问，并支持暂停、停止或降低压力
+- 路演答辩结合 PPT、商业计划书或项目介绍，围绕市场价值、商业逻辑、可行性、创新性和表达能力进行质询
+- 职业规划提供 MBTI、霍兰德等第三方中文职业测评入口
+
+### 上传简历
+
+- 支持上传简历或职位描述（JD），可选择进入文本面试或数字人面试，也可跳过上传直接开始
+- 支持 PDF、DOC、DOCX 和 TXT 文件，单文件不超过 10 MB；当前真实文本解析支持 PDF、DOCX 和 TXT
+- 自动提取文本、技能、教育经历、工作经历和项目经历等结构化信息，作为后续面试上下文
+- 从路演答辩场景进入时，还可上传 PPTX、PDF、DOC、DOCX 或 TXT 格式的路演 PPT、商业计划书和项目介绍
+
+### 学习计划
+
 - 提供 Java、Python、JavaScript、TypeScript、Vue、浏览器原理、Go、C++、AI / LLM、产品、测试和运维学习模块
 - 从 SQLite 真实题库检索题目，按固定配比生成单选、多选、判断和简答练习
 - 客观题使用固定逻辑批改，简答题由大模型评分，并输出错题分析、薄弱知识点和学习建议
@@ -125,91 +145,46 @@ CareerPilot-AI/
 └─ vercel.json               # 后端 Vercel 配置
 ```
 
+## 快速体验
+
+我们把项目部署到了vercel上，可直接访问https://career-pilot-ai-frontend-lyart.vercel.app/（需要科学上网）
+
 ## 本地运行
 
-### 环境要求
-
-- Node.js 22.x
-- Python 3.12.x
-- npm
-
-### 1. 安装依赖
-
-在仓库根目录执行：
+需要提前安装 Node.js 22、Python 3.12 和 npm。首次运行时，在仓库根目录依次执行：
 
 ```powershell
 npm install
-
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install -r backend\requirements-dev.txt
-python -m pip install -r ai-core\requirements.txt
-python -m pip install pypdf python-docx python-pptx
-```
-
-macOS / Linux 激活虚拟环境：
-
-```bash
-source .venv/bin/activate
-```
-
-Chroma 是可选能力。需要本地向量索引时再安装：
-
-```powershell
-python -m pip install -r knowledge\requirements.txt
-```
-
-### 2. 配置后端环境变量
-
-复制本地模板：
-
-```powershell
 Copy-Item backend\.env.example backend\.env
-```
-
-### 3. 执行数据库迁移
-
-```powershell
 npm run db:migrate
-```
-
-也可以在 `backend/` 目录执行：
-
-```powershell
-python -m alembic -c alembic.ini upgrade head
-```
-
-### 4. 启动前后端
-
-同时启动：
-
-```powershell
 npm run dev
-```
-
-分别启动：
-
-```powershell
-npm run dev:frontend
-npm run dev:backend
 ```
 
 启动后访问：
 
 - 前端：`http://127.0.0.1:5173`
-- 后端健康检查：`http://127.0.0.1:8000/health`
 - Swagger：`http://127.0.0.1:8000/docs`
 
-默认本地演示账号：
+macOS / Linux 用户将虚拟环境激活命令替换为：
 
-```text
-账号：demo@careerpilot.local
-密码：Demo123!
+```bash
+source .venv/bin/activate
 ```
 
-演示账号只适合本地开发，部署前必须修改 `DEMO_PASSWORD`。
+如需使用真实 AI 和实时岗位搜索，请额外配置：
 
+```ini
+# ai-core/.env
+LLM_API_KEY=YOUR_LLM_API_KEY
+LLM_BASE_URL=https://your-openai-compatible-provider.example/v1
+LLM_MODEL=YOUR_MODEL_NAME
+
+# backend/.env
+JSEARCH_API_KEY=YOUR_JSEARCH_API_KEY
+```
 
 ## 主要接口
 
@@ -236,24 +211,11 @@ Authorization: Bearer <access_token>
 
 完整请求与响应字段见 [API 接口约定](docs/API_CONTRACT.md)。
 
-## 部署
-
-当前生产方案使用两个 Vercel 项目：
-
-1. 后端项目使用仓库根目录，通过根目录 `app.py` 和 `vercel.json` 部署 FastAPI。
-2. 前端项目的 Root Directory 设置为 `frontend`。
-3. 生产数据库必须使用 PostgreSQL，不能使用 SQLite。
-4. 前端配置 `VITE_API_BASE_URL=https://YOUR_BACKEND_DOMAIN`。
-5. 后端配置数据库、CORS、LLM 和 JSearch 环境变量后执行一次 Alembic 迁移。
-
-详细步骤见 [Vercel 部署说明](docs/VERCEL_DEPLOYMENT.md)。
-
 ## 当前限制
 
 - 岗位薪资完全依赖 API 原始字段；缺失时不会用大模型估算。
 - 旧版二进制 DOC 可以通过上传校验，但当前解析器尚不能提取其正文，建议转换为 DOCX。
 - 数字人页面当前是浏览器语音、摄像头预览和 AI 对话界面，不是实时生成的视频数字人。
-- 职业规划中的测评由第三方网站提供，部分平台可能包含可选付费服务。
 - Vercel 文件系统是临时存储，生产环境的大文件长期保存需要接入 Vercel Blob、S3 等对象存储。
 - 内置题库用于产品流程和训练验证，生产使用前仍应继续扩充并进行人工审核。
 
