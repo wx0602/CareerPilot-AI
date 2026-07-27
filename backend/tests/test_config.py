@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import BACKEND_DIR, Settings, _is_serverless_runtime
+from app.core.config import BACKEND_DIR, Settings, _is_serverless_runtime, _normalize_upload_dir
 
 
 def test_lambda_runtime_is_detected_without_vercel_marker(monkeypatch, tmp_path):
@@ -28,6 +28,34 @@ def test_relative_runtime_paths_are_resolved_from_backend_directory():
 
     assert settings.database_url == f"sqlite:///{(BACKEND_DIR / 'runtime.db').as_posix()}"
     assert settings.upload_dir == BACKEND_DIR / "runtime-uploads"
+
+
+def test_serverless_upload_dir_is_forced_under_writable_runtime(tmp_path):
+    writable_root = tmp_path / "tmp"
+    runtime_dir = writable_root / "careerpilot"
+
+    resolved = _normalize_upload_dir(
+        BACKEND_DIR / "uploads",
+        is_serverless=True,
+        runtime_dir=runtime_dir,
+        writable_root=writable_root,
+    )
+
+    assert resolved == runtime_dir / "uploads"
+
+
+def test_serverless_upload_dir_keeps_explicit_writable_path(tmp_path):
+    writable_root = tmp_path / "tmp"
+    upload_dir = writable_root / "custom-uploads"
+
+    resolved = _normalize_upload_dir(
+        upload_dir,
+        is_serverless=True,
+        runtime_dir=writable_root / "careerpilot",
+        writable_root=writable_root,
+    )
+
+    assert resolved == upload_dir
 
 
 @pytest.mark.parametrize("scheme", ["postgres://", "postgresql://"])

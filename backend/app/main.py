@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -9,10 +10,14 @@ from sqlalchemy import inspect, text
 
 from .api.routes import auth, exams, favorites, interviews, job_recommendations, materials, reports, simulations, training_sessions
 from .core.config import Settings, get_settings
+from .db.migrations import upgrade_database
 from .db.session import create_database_engine, create_session_factory
 from .services.auth import ensure_demo_user
 from .services.providers import AIProvider, KnowledgeProvider, build_providers
 from .services.job_recommendations import JobLinkChecker, JSearchJobSource, SeedJobSource
+
+
+logger = logging.getLogger(__name__)
 
 
 def create_app(
@@ -41,6 +46,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         Path(app_settings.upload_dir).mkdir(parents=True, exist_ok=True)
+        if app_settings.app_env == "production":
+            upgrade_database(engine)
         if not inspect(engine).has_table("users"):
             raise RuntimeError("数据库尚未迁移，请先运行：alembic upgrade head")
         with session_factory() as db:
@@ -80,6 +87,24 @@ def create_app(
                 "detail": {
                     "code": "validation_error",
                     "message": "请求参数不正确",
+                }
+            },
+        )
+
+    @application.exception_handler(Exception)
+    async def unhandled_error_handler(request: Request, exc: Exception):
+        logger.exception(
+            "Unhandled request error: %s %s",
+            request.method,
+            request.url.path,
+            exc_info=exc,
+        )
+        return JSONResponse(
+            status_code=500,
+            content={
+                "detail": {
+                    "code": "internal_server_error",
+                    "message": "服务器处理请求失败，请稍后重试",
                 }
             },
         )

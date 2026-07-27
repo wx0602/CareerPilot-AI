@@ -1,3 +1,4 @@
+from contextlib import suppress
 from pathlib import Path
 from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
@@ -85,7 +86,8 @@ def upload_material(
                 "文件内容与扩展名不匹配或文件已损坏",
             )
     except Exception:
-        destination.unlink(missing_ok=True)
+        with suppress(OSError):
+            destination.unlink(missing_ok=True)
         raise
     finally:
         file.file.close()

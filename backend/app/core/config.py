@@ -27,6 +27,23 @@ def _resolve_backend_relative_path(value: str | Path) -> Path:
     return path if path.is_absolute() else (BACKEND_DIR / path).resolve()
 
 
+def _normalize_upload_dir(
+    value: str | Path,
+    *,
+    is_serverless: bool = IS_SERVERLESS,
+    runtime_dir: Path = RUNTIME_DIR,
+    writable_root: Path = Path("/tmp"),
+) -> Path:
+    resolved = _resolve_backend_relative_path(value)
+    if not is_serverless:
+        return resolved
+    try:
+        resolved.relative_to(writable_root.resolve())
+    except ValueError:
+        return runtime_dir / "uploads"
+    return resolved
+
+
 def _normalize_database_url(value: str) -> str:
     if value.startswith("postgres://"):
         return value.replace("postgres://", "postgresql+psycopg://", 1)
@@ -82,8 +99,12 @@ class Settings(BaseSettings):
     def normalize_database_url(cls, value: str) -> str:
         return _normalize_database_url(value)
 
+    @field_validator("upload_dir", mode="after")
+    @classmethod
+    def normalize_upload_dir(cls, value: str | Path) -> Path:
+        return _normalize_upload_dir(value)
+
     @field_validator(
-        "upload_dir",
         "knowledge_database_path",
         "knowledge_chroma_dir",
         "knowledge_raw_dir",
