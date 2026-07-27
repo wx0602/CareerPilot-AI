@@ -2,9 +2,9 @@
 
 CareerPilot AI 是一个面向求职准备与职业能力训练的全栈应用。系统将真实题库、材料解析、多智能体 AI、模拟面试、能力报告和真实岗位搜索串成完整流程，帮助用户从“确定方向”逐步走到“针对岗位训练”。
 
-请访问https://career-pilot-ai-frontend-lyart.vercel.app/
-
 ## 当前功能
+
+功能入口与应用左侧导航保持一致：
 
 ### 场景选择
 
@@ -98,7 +98,7 @@ FastAPI API ─────────────── SQLAlchemy / Alembic
 | --- | --- |
 | 前端 | Vue 3、Vue Router、Vite 5 |
 | 后端 | Python 3.12、FastAPI、Pydantic 2 |
-| 数据库 | SQLite、PostgreSQL |
+| 数据库 | SQLite、PostgreSQL、SQLAlchemy 2、Alembic |
 | AI | LangChain、LangGraph、OpenAI-compatible LLM |
 | 知识层 | SQLite 题库、规则解析、可选 Chroma |
 | 文件解析 | pypdf、python-docx、python-pptx |
@@ -125,91 +125,46 @@ CareerPilot-AI/
 └─ vercel.json               # 后端 Vercel 配置
 ```
 
+## 快速体验
+
+我们把项目部署到了vercel上，可直接访问https://career-pilot-ai-frontend-lyart.vercel.app/（需要科学上网）
+
 ## 本地运行
 
-### 环境要求
-
-- Node.js 22.x
-- Python 3.12.x
-- npm
-
-### 1. 安装依赖
-
-在仓库根目录执行：
+需要提前安装 Node.js 22、Python 3.12 和 npm。首次运行时，在仓库根目录依次执行：
 
 ```powershell
 npm install
-
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install -r backend\requirements-dev.txt
-python -m pip install -r ai-core\requirements.txt
-python -m pip install pypdf python-docx python-pptx
-```
-
-macOS / Linux 激活虚拟环境：
-
-```bash
-source .venv/bin/activate
-```
-
-Chroma 是可选能力。需要本地向量索引时再安装：
-
-```powershell
-python -m pip install -r knowledge\requirements.txt
-```
-
-### 2. 配置后端环境变量
-
-复制本地模板：
-
-```powershell
 Copy-Item backend\.env.example backend\.env
-```
-
-### 3. 执行数据库迁移
-
-```powershell
 npm run db:migrate
-```
-
-也可以在 `backend/` 目录执行：
-
-```powershell
-python -m alembic -c alembic.ini upgrade head
-```
-
-### 4. 启动前后端
-
-同时启动：
-
-```powershell
 npm run dev
-```
-
-分别启动：
-
-```powershell
-npm run dev:frontend
-npm run dev:backend
 ```
 
 启动后访问：
 
 - 前端：`http://127.0.0.1:5173`
-- 后端健康检查：`http://127.0.0.1:8000/health`
 - Swagger：`http://127.0.0.1:8000/docs`
 
-默认本地演示账号：
+macOS / Linux 用户将虚拟环境激活命令替换为：
 
-```text
-账号：demo@careerpilot.local
-密码：Demo123!
+```bash
+source .venv/bin/activate
 ```
 
-演示账号只适合本地开发，部署前必须修改 `DEMO_PASSWORD`。
+如需使用真实 AI 和实时岗位搜索，请额外配置：
 
+```ini
+# ai-core/.env
+LLM_API_KEY=YOUR_LLM_API_KEY
+LLM_BASE_URL=https://your-openai-compatible-provider.example/v1
+LLM_MODEL=YOUR_MODEL_NAME
+
+# backend/.env
+JSEARCH_API_KEY=YOUR_JSEARCH_API_KEY
+```
 
 ## 主要接口
 
@@ -236,24 +191,12 @@ Authorization: Bearer <access_token>
 
 完整请求与响应字段见 [API 接口约定](docs/API_CONTRACT.md)。
 
-## 部署
-
-当前生产方案使用两个 Vercel 项目：
-
-1. 后端项目使用仓库根目录，通过根目录 `app.py` 和 `vercel.json` 部署 FastAPI。
-2. 前端项目的 Root Directory 设置为 `frontend`。
-3. 生产数据库必须使用 PostgreSQL，不能使用 SQLite。
-4. 前端配置 `VITE_API_BASE_URL=https://YOUR_BACKEND_DOMAIN`。
-5. 后端配置数据库、CORS、LLM 和 JSearch 环境变量后执行一次 Alembic 迁移。
-
-详细步骤见 [Vercel 部署说明](docs/VERCEL_DEPLOYMENT.md)。
-
 ## 当前限制
 
-- 岗位薪资完全依赖 API 原始字段；缺失时不会用大模型估算。
+- OpenWeb Ninja JSearch 对中国大陆城市的岗位覆盖可能较少；实时源无结果或失败时会使用本地企业官方岗位种子库兜底。
+- 扫描版 PDF 暂未接入 OCR，需要上传包含可复制文本的文件。
 - 旧版二进制 DOC 可以通过上传校验，但当前解析器尚不能提取其正文，建议转换为 DOCX。
 - 数字人页面当前是浏览器语音、摄像头预览和 AI 对话界面，不是实时生成的视频数字人。
-- 职业规划中的测评由第三方网站提供，部分平台可能包含可选付费服务。
 - Vercel 文件系统是临时存储，生产环境的大文件长期保存需要接入 Vercel Blob、S3 等对象存储。
 - 内置题库用于产品流程和训练验证，生产使用前仍应继续扩充并进行人工审核。
 
