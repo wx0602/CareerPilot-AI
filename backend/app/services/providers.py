@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import random
 import shutil
 import sys
@@ -11,7 +12,14 @@ from ..core.config import IS_SERVERLESS, RUNTIME_DIR
 from .learning_modules import default_question_mix, get_learning_module
 
 
+logger = logging.getLogger(__name__)
+
+
 class ProviderUnavailableError(RuntimeError):
+    pass
+
+
+class MaterialParseError(ValueError):
     pass
 
 
@@ -592,8 +600,11 @@ class RealKnowledgeProvider:
         from knowledge.models import ContextChunk
         from knowledge.parsers import parse_material
 
-        material = parse_material(path, material_type=material_type, user_id="backend")
-        self.service.index_material(material)
+        try:
+            material = parse_material(path, material_type=material_type, user_id="backend")
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise MaterialParseError(str(exc)) from exc
+
         context = ContextChunk(
             chunk_id=material.material_id,
             source_type=material.type,
@@ -605,6 +616,18 @@ class RealKnowledgeProvider:
                 "provider": "real",
             },
         )
+
+        # 面试使用的上下文会随 Material 记录持久化到业务数据库。知识索引只是
+        # 额外的召回能力，不能因为 Serverless 临时目录或 Chroma 写入异常而把
+        # 已成功提取的文件误判成解析失败。
+        try:
+            self.service.index_material(material)
+        except Exception:
+            logger.warning(
+                "Material parsed but optional knowledge indexing failed: %s",
+                path.name,
+                exc_info=True,
+            )
         return [context.model_dump(mode="json")]
 
 

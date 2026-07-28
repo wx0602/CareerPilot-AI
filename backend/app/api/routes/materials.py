@@ -10,11 +10,11 @@ from ..deps import get_current_token, get_db, owned_training_session
 from ...core.errors import api_error
 from ...dbmodels import AuthToken, Material
 from ...schemas.api import MaterialUploadResponse
-from ...services.providers import ProviderUnavailableError
+from ...services.providers import MaterialParseError, ProviderUnavailableError
 
 
 router = APIRouter(prefix="/materials", tags=["材料"])
-ALLOWED_EXTENSIONS = {".pdf", ".doc", ".docx", ".txt", ".pptx"}
+ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt", ".pptx"}
 MATERIAL_TYPES = {"resume", "jd", "business_plan", "pitch_ppt", "project_intro"}
 
 
@@ -22,8 +22,6 @@ def _valid_signature(path: Path, extension: str) -> bool:
     head = path.read_bytes()[:16]
     if extension == ".pdf":
         return head.startswith(b"%PDF-")
-    if extension == ".doc":
-        return head.startswith(bytes.fromhex("D0CF11E0A1B11AE1"))
     if extension == ".docx":
         try:
             with ZipFile(path) as archive:
@@ -39,11 +37,15 @@ def _valid_signature(path: Path, extension: str) -> bool:
         except BadZipFile:
             return False
     if extension == ".txt":
-        try:
-            path.read_text(encoding="utf-8")
-            return b"\x00" not in head
-        except UnicodeDecodeError:
+        if b"\x00" in head:
             return False
+        for encoding in ("utf-8-sig", "utf-8", "gb18030"):
+            try:
+                path.read_text(encoding=encoding)
+                return True
+            except UnicodeDecodeError:
+                continue
+        return False
     return False
 
 
@@ -61,8 +63,14 @@ def upload_material(
         raise api_error(422, "unsupported_material_type", "不支持该材料类型")
     original_name = Path(file.filename or "").name
     extension = Path(original_name).suffix.lower()
+    if extension == ".doc":
+        raise api_error(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            "legacy_doc_unsupported",
+            "暂不支持旧版 DOC 文件，请另存为 DOCX、PDF 或 TXT 后上传",
+        )
     if not original_name or extension not in ALLOWED_EXTENSIONS:
-        raise api_error(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "unsupported_file_type", "仅支持 PDF、DOC、DOCX、TXT、PPTX")
+        raise api_error(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "unsupported_file_type", "仅支持 PDF、DOCX、TXT、PPTX")
 
     upload_dir = Path(request.app.state.settings.upload_dir).resolve()
     upload_dir.mkdir(parents=True, exist_ok=True)
@@ -108,7 +116,7 @@ def upload_material(
         contexts = request.app.state.knowledge_provider.parse_material(destination, material_type)
         material.contexts_json = contexts
         material.parse_status = "parsed"
-    except ProviderUnavailableError as exc:
+    except (MaterialParseError, ProviderUnavailableError) as exc:
         material.parse_status = "failed"
         material.parse_error = str(exc)
     except Exception:

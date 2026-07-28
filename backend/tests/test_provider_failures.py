@@ -3,7 +3,12 @@ from starlette.testclient import TestClient
 
 from app.db.base import Base
 from app.main import create_app
-from app.services.providers import ProviderUnavailableError, RealAIProvider, _ensure_import_paths
+from app.services.providers import (
+    ProviderUnavailableError,
+    RealAIProvider,
+    RealKnowledgeProvider,
+    _ensure_import_paths,
+)
 from tests.conftest import auth_headers
 
 
@@ -13,6 +18,22 @@ DEFAULT_MIX = {
     "multiple_choice": 2,
     "short_answer": 3,
 }
+
+
+def test_material_parsing_succeeds_when_optional_indexing_fails(tmp_path):
+    class FailingIndex:
+        def index_material(self, material):
+            raise OSError("index is read-only")
+
+    source = tmp_path / "pitch.txt"
+    source.write_text("产品定位、目标用户和商业模式", encoding="utf-8")
+    provider = object.__new__(RealKnowledgeProvider)
+    provider.service = FailingIndex()
+
+    contexts = provider.parse_material(source, "business_plan")
+
+    assert contexts[0]["source_type"] == "business_plan"
+    assert "商业模式" in contexts[0]["text"]
 
 
 def test_real_ai_provider_translates_missing_llm_config(monkeypatch, tmp_path):

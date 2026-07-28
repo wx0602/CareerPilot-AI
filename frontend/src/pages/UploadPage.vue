@@ -16,6 +16,7 @@ const status = ref('');
 const error = ref('');
 const session = ref(getSession());
 const preparing = ref(false);
+const uploading = ref(false);
 
 const types = computed(() => isPitch.value
   ? [
@@ -28,7 +29,7 @@ const types = computed(() => isPitch.value
       { label: '职位描述（JD）', value: 'jd' }
     ]
 );
-const acceptedFiles = computed(() => isPitch.value ? '.pptx,.pdf,.doc,.docx,.txt' : '.pdf,.doc,.docx,.txt');
+const acceptedFiles = computed(() => isPitch.value ? '.pptx,.pdf,.docx,.txt' : '.pdf,.docx,.txt');
 const destination = computed(() => isPitch.value ? '/interview' : interviewExperience.value === 'text' ? '/interview' : '/avatar');
 const destinationLabel = computed(() => isPitch.value ? '路演答辩' : interviewExperience.value === 'text' ? '文本面试' : '数字人面试');
 
@@ -73,9 +74,10 @@ async function ensureInterviewSession(forceNew = false) {
 }
 
 async function upload() {
-  if (!file.value) return;
+  if (!file.value || uploading.value) return;
   const currentSession = await ensureInterviewSession();
   if (!currentSession) return;
+  uploading.value = true;
   status.value = '上传解析中...';
   error.value = '';
   try {
@@ -84,13 +86,17 @@ async function upload() {
       materialType: materialType.value,
       file: file.value
     });
-    status.value = `解析状态：${result.parse_status}`;
     if (result.parse_status === 'parsed') {
       await router.push(destination.value);
+    } else {
+      status.value = '';
+      error.value = result.parse_error || '未能从文件中提取有效文本，请检查文件内容后重试';
     }
   } catch (err) {
     error.value = err.message;
     status.value = '';
+  } finally {
+    uploading.value = false;
   }
 }
 
@@ -129,7 +135,7 @@ async function goInterview() {
         <input type="file" :accept="acceptedFiles" @change="choose" />
         <span class="cloud-icon"><AppIcon name="upload" /></span>
         <strong>点击或拖拽文件到这里上传</strong>
-        <small>支持 {{ isPitch ? 'PPTX、PDF、DOC、DOCX、TXT' : 'PDF、DOC、DOCX、TXT' }}，单文件不超过 10MB</small>
+        <small>支持 {{ isPitch ? 'PPTX、PDF、DOCX、TXT' : 'PDF、DOCX、TXT' }}，单文件不超过 10MB</small>
       </label>
 
       <div v-if="file" class="uploaded-file">
@@ -157,11 +163,11 @@ async function goInterview() {
       <p v-if="error" class="form-error">{{ error }}</p>
 
       <div class="page-actions">
-        <button class="ghost-button" :disabled="preparing" @click="goInterview">
+        <button class="ghost-button" :disabled="preparing || uploading" @click="goInterview">
           {{ preparing ? '准备中...' : `跳过上传，进入${destinationLabel}` }}
         </button>
-        <button class="primary-button next-button" :disabled="!file || preparing" @click="upload">
-          上传并进入{{ destinationLabel }}<AppIcon name="arrow" />
+        <button class="primary-button next-button" :disabled="!file || preparing || uploading" @click="upload">
+          {{ uploading ? '上传解析中...' : `上传并进入${destinationLabel}` }}<AppIcon v-if="!uploading" name="arrow" />
         </button>
       </div>
     </section>

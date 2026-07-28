@@ -30,6 +30,35 @@ def test_valid_text_upload_is_safely_stored(logged_in, settings):
     assert stored[0].parent.resolve() == Path(settings.upload_dir).resolve()
 
 
+def test_valid_gb18030_text_upload(logged_in):
+    client, headers = logged_in
+    session_id = _session(client, headers)
+    response = client.post(
+        "/api/materials/upload",
+        headers=headers,
+        data={"session_id": session_id, "material_type": "business_plan"},
+        files={"file": ("plan.txt", "商业模式与目标用户".encode("gb18030"), "text/plain")},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["parse_status"] == "parsed"
+
+
+def test_rejects_legacy_doc_with_actionable_message(logged_in):
+    client, headers = logged_in
+    session_id = _session(client, headers)
+    response = client.post(
+        "/api/materials/upload",
+        headers=headers,
+        data={"session_id": session_id, "material_type": "business_plan"},
+        files={"file": ("plan.doc", b"legacy-doc", "application/msword")},
+    )
+
+    assert response.status_code == 415
+    assert response.json()["detail"]["code"] == "legacy_doc_unsupported"
+    assert "DOCX" in response.json()["detail"]["message"]
+
+
 def test_rejects_forged_or_oversized_file(logged_in):
     client, headers = logged_in
     session_id = _session(client, headers)
