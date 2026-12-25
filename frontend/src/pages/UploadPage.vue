@@ -12,6 +12,16 @@ const materialType = ref(isPitch.value ? 'pitch_ppt' : 'resume');
 const active = ref(isPitch.value ? '路演 PPT' : '简历');
 const interviewExperience = ref('avatar');
 const file = ref(null);
+const examples = ref([]);
+const loadingExamples = ref(false);
+const selectedExample = ref(null);
+const material = computed(() => {
+  if (file.value) return file.value;
+  if (isPitch.value || materialType.value !== 'jd' || !selectedExample.value) return null;
+  const job = selectedExample.value;
+  const text = [job.title, job.organization, job.description_text].join('\n\n');
+  return new File([text], 'sample-jd-' + job.id + '.txt', { type: 'text/plain' });
+});
 const status = ref('');
 const error = ref('');
 const session = ref(getSession());
@@ -41,11 +51,37 @@ onMounted(async () => {
 });
 
 function setType(type) {
+  selectedExample.value = null;
+  error.value = '';
   active.value = type.label;
   materialType.value = type.value;
 }
 
+async function loadExamples() {
+  loadingExamples.value = true;
+  error.value = '';
+  try {
+    const response = await fetch('https://api.thejobsapi.com/v1/demo/jobs?limit=10', {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error();
+    const { jobs } = await response.json();
+    examples.value = jobs.filter(job => Number.isSafeInteger(job?.id) &&
+      [job.title, job.organization, job.description_text].every(field => typeof field === 'string' && field.trim()));
+    if (!examples.value.length) throw new Error();
+  } catch {
+    if (materialType.value === 'jd' && !file.value) {
+      error.value = '暂时无法加载示例，请重试或上传自己的职位描述。';
+    }
+  } finally {
+    loadingExamples.value = false;
+  }
+}
+
 function choose(event) {
+  selectedExample.value = null;
   file.value = event.target.files?.[0] || null;
   status.value = '';
   error.value = '';
@@ -74,7 +110,9 @@ async function ensureInterviewSession(forceNew = false) {
 }
 
 async function upload() {
-  if (!file.value || uploading.value) return;
+  if (!material.value || uploading.value || preparing.value) return;
+  const attachment = material.value;
+  const type = materialType.value;
   const currentSession = await ensureInterviewSession();
   if (!currentSession) return;
   uploading.value = true;
@@ -83,8 +121,8 @@ async function upload() {
   try {
     const result = await api.uploadMaterial({
       sessionId: currentSession.session_id,
-      materialType: materialType.value,
-      file: file.value
+      materialType: type,
+      file: attachment
     });
     if (result.parse_status === 'parsed') {
       await router.push(destination.value);
@@ -138,6 +176,22 @@ async function goInterview() {
         <small>支持 {{ isPitch ? 'PPTX、PDF、DOCX、TXT' : 'PDF、DOCX、TXT' }}，单文件不超过 10MB</small>
       </label>
 
+      <div v-if="!isPitch && materialType === 'jd' && !file" class="sample-jobs">
+        <button v-if="!examples.length" class="ghost-button" :disabled="loadingExamples" @click="loadExamples">
+          {{ loadingExamples ? '加载中…' : '试用免费的美国职位示例（The Jobs API）' }}
+        </button>
+        <template v-else>
+          <select v-model="selectedExample" aria-label="选择美国职位示例" :disabled="preparing || uploading">
+            <option :value="null">选择美国职位示例（仅用于面试练习）</option>
+            <option v-for="job in examples" :key="job.id" :value="job">{{ job.title }} · {{ job.organization }}</option>
+          </select>
+          <details v-if="selectedExample">
+            <summary>预览将要上传的职位描述</summary>
+            <p>{{ selectedExample.description_text }}</p>
+          </details>
+        </template>
+      </div>
+
       <div v-if="file" class="uploaded-file">
         <span>■</span>
         <div>
@@ -166,7 +220,7 @@ async function goInterview() {
         <button class="ghost-button" :disabled="preparing || uploading" @click="goInterview">
           {{ preparing ? '准备中...' : `跳过上传，进入${destinationLabel}` }}
         </button>
-        <button class="primary-button next-button" :disabled="!file || preparing || uploading" @click="upload">
+        <button class="primary-button next-button" :disabled="!material || preparing || uploading" @click="upload">
           {{ uploading ? '上传解析中...' : `上传并进入${destinationLabel}` }}<AppIcon v-if="!uploading" name="arrow" />
         </button>
       </div>
@@ -175,6 +229,10 @@ async function goInterview() {
 </template>
 
 <style scoped>
+.sample-jobs { margin-top: 12px; }
+.sample-jobs select { width: 100%; padding: 10px; border: 1px solid #dce4ef; border-radius: 10px; }
+.sample-jobs details { margin-top: 10px; color: #536079; }
+.sample-jobs p { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 .interview-mode-choice { display: grid; grid-template-columns: 1fr repeat(2, minmax(180px, .72fr)); align-items: stretch; gap: 12px; margin: 22px 0 8px; }
 .interview-mode-choice > div { display: grid; align-content: center; gap: 5px; padding: 12px 4px; }.interview-mode-choice > div span { color: #8b98aa; font-size: 11px; }
 .interview-mode-choice > button { display: flex; align-items: center; gap: 12px; border: 1px solid #dce4ef; border-radius: 11px; padding: 14px; color: #536079; background: #fff; text-align: left; }.interview-mode-choice > button.active { border-color: #3679df; box-shadow: 0 0 0 3px #edf4ff; color: #245fb7; background: #fbfdff; }.interview-mode-choice > button > b { display: grid; flex: 0 0 34px; height: 34px; place-items: center; border-radius: 9px; color: #fff; background: #6f8098; }.interview-mode-choice > button.active > b { background: #2d72d9; }.interview-mode-choice > button span { display: grid; gap: 4px; }.interview-mode-choice small { color: #93a0b1; font-size: 9px; }
